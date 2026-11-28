@@ -79,6 +79,7 @@
   activity.c
   activities.c
   gui_init.c
+  metrics.c
   guidrv.c
   drivers.c
   drivers/modes.c

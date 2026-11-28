@@ -304,6 +304,7 @@ int console_draw(struct gui_activity*act){
 	lv_obj_clear_flag(act->page,LV_OBJ_FLAG_SCROLLABLE);
 	lv_obj_set_style_pad_all(act->page,0,0);
 	con->termview=lv_termview_create(act->page);
+	if(gui_font_mono)lv_termview_set_font(con->termview,gui_font_mono);
 	lv_obj_set_user_data(con->termview,con);
 	lv_obj_add_event_cb(con->termview,term_cb,LV_EVENT_CLICKED,con);
 	lv_obj_add_event_cb(con->termview,hand_key_event,LV_EVENT_KEY,con);

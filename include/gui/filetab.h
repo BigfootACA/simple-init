@@ -20,6 +20,12 @@ typedef void(*filetab_on_change_dir)(struct filetab*,url*old,url*new);
 // src/gui/interface/filemgr/filetab.c: create file tab
 extern struct filetab*filetab_create(lv_obj_t*view,char*path);
 
+// src/gui/interface/filemgr/filetab.c: create a filetab with a tab title
+extern struct filetab*filetab_create_titled(lv_obj_t*view,char*path,const char*title);
+
+// src/gui/interface/filemgr/filetab.c: get the tabview that holds the filetab
+extern lv_obj_t*filetab_get_view(struct filetab*tab);
+
 // src/gui/interface/filemgr/filetab.c: add filetab and children to group
 extern void filetab_add_group(struct filetab*tab,lv_group_t*grp);
 

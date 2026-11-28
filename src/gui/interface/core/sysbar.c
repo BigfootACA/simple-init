@@ -16,6 +16,7 @@
 #include"hardware.h"
 #include"gui/tools.h"
 #include"gui/sysbar.h"
+#include"gui/metrics.h"
 #include"gui/snackbar.h"
 #include"gui/activity.h"
 #include"gui/clipboard.h"
@@ -82,13 +83,50 @@ static void sysbar_thread_cb(lv_timer_t*a){
 }
 
 static void set_bar_style(lv_obj_t*obj,uint8_t part){
-	lv_obj_set_style_bg_color(
-		obj,
-		lv_color_darken(
-			lv_obj_get_style_bg_color(obj,part),
-			LV_OPA_20
-		),part
-	);
+	// minimal: bars have no background of their own
+	lv_obj_set_style_bg_opa(obj,LV_OPA_TRANSP,part);
+}
+
+// keyboard key is only shown while a text input has focus
+static void sysbar_update_keyboard_btn(void){
+	lv_obj_t*k=sysbar.bottom.content.keyboard;
+	if(!k)return;
+	bool show=sysbar.focus_input||sysbar.keyboard;
+	if(show==!lv_obj_has_flag(k,LV_OBJ_FLAG_HIDDEN))return;
+	lv_obj_set_hidden(k,!show);
+	if(!show)lv_group_remove_obj(k);
+	else if(!sysbar.full_screen||lv_obj_is_visible(sysbar.bottom.bar))
+		lv_group_add_obj(gui_grp,k);
+}
+
+static void sysbar_bottom_group(bool add){
+	lv_obj_t*btns[]={
+		sysbar.bottom.content.back,
+		sysbar.bottom.content.home,
+		sysbar.bottom.content.keyboard,
+		sysbar.bottom.content.power,
+	};
+	for(size_t i=0;i<sizeof(btns)/sizeof(btns[0]);i++){
+		if(!btns[i])continue;
+		if(!add)lv_group_remove_obj(btns[i]);
+		else if(!lv_obj_has_flag(btns[i],LV_OBJ_FLAG_HIDDEN))
+			lv_group_add_obj(gui_grp,btns[i]);
+	}
+}
+
+// content area between the bars, clear of safe insets
+static void sysbar_update_area(void){
+	bool fs=sysbar.full_screen;
+	lv_coord_t l=fs?0:gui_ui.safe_l;
+	lv_coord_t r=fs?0:gui_ui.safe_r+(sysbar.rail?sysbar.nav_size:0);
+	lv_coord_t t=fs?0:sysbar.size;
+	lv_coord_t b=fs?0:gui_ui.safe_b+(sysbar.rail?0:sysbar.nav_size);
+	gui_sx=0,gui_sy=0;
+	gui_sw=gui_w-l-r;
+	gui_sh=gui_h-t-b;
+	if(sysbar.keyboard)gui_sh-=lv_obj_get_height(sysbar.keyboard);
+	lv_obj_set_pos(sysbar.content,l,t);
+	lv_obj_set_size(sysbar.content,gui_sw,gui_sh);
 }
 
 void sysbar_edit_menu_show(void){
@@ -198,11 +236,12 @@ static void keyboard_toggle(lv_event_t*e){
 		}
 		return;
 	}
-	int w=gui_w,h=gui_h/3;
+	int w=gui_w-(sysbar.rail?sysbar.nav_size+gui_ui.safe_r:0),h=gui_h/3;
 	if(sysbar.keyboard){
 		gui_sh+=h;
 		lv_obj_del(sysbar.keyboard);
 		sysbar.keyboard=NULL;
+		sysbar_update_keyboard_btn();
 		if(sysbar.focus_input){
 			lv_event_send(sysbar.focus_input,LV_EVENT_DEFOCUSED,NULL);
 		}
@@ -224,7 +263,9 @@ static void keyboard_toggle(lv_event_t*e){
 	sysbar.keyboard=lv_keyboard_create(sysbar.screen);
 	lv_obj_move_foreground(sysbar.edit_menu);
 	lv_obj_set_size(sysbar.keyboard,w,h);
-	lv_obj_align_to(sysbar.keyboard,sysbar.bottom.bar,LV_ALIGN_OUT_TOP_MID,0,0);
+	if(sysbar.rail)lv_obj_align(sysbar.keyboard,LV_ALIGN_BOTTOM_LEFT,0,0);
+	else lv_obj_align_to(sysbar.keyboard,sysbar.bottom.bar,LV_ALIGN_OUT_TOP_MID,0,0);
+	sysbar_update_keyboard_btn();
 	lv_obj_add_event_cb(sysbar.keyboard,keyboard_toggle,LV_EVENT_ALL,NULL);
 	if(sysbar.focus_input){
 		lv_group_focus_obj(sysbar.focus_input);
@@ -266,6 +307,7 @@ void sysbar_focus_input(lv_obj_t*obj){
 		if(sysbar.focus_input!=obj)lv_event_send(sysbar.focus_input,LV_EVENT_DEFOCUSED,NULL);
 	}
 	sysbar.focus_input=obj;
+	sysbar_update_keyboard_btn();
 	if(!obj)return;
 	if(sysbar.keyboard){
 		lv_group_focus_obj(sysbar.keyboard);
@@ -301,30 +343,30 @@ static void hide_cb(lv_timer_t*t __attribute__((unused))){
 	if(!sysbar.full_screen)return;
 	lv_obj_set_hidden(sysbar.top.bar,true);
 	lv_obj_set_hidden(sysbar.bottom.bar,true);
-	lv_group_remove_obj(sysbar.bottom.content.back);
-	lv_group_remove_obj(sysbar.bottom.content.home);
-	lv_group_remove_obj(sysbar.bottom.content.keyboard);
-	lv_group_remove_obj(sysbar.bottom.content.power);
+	sysbar_bottom_group(false);
 }
 
 static lv_obj_t*draw_bottom_button(char*symbol,lv_event_cb_t cb){
+	lv_coord_t bw=sysbar.rail?gui_dp(48):
+		(MIN(gui_w-gui_dp(32),gui_dp(300))/3);
 	lv_obj_t*btn=lv_btn_create(sysbar.bottom.buttons);
 	lv_obj_t*text=lv_label_create(btn);
 	lv_label_set_text(text,symbol);
+	lv_obj_set_style_text_font(text,gui_symbol_font(gui_dp(18)),0);
 	lv_obj_center(text);
-	lv_obj_set_style_outline_width(btn,gui_dpi/200,LV_EVENT_FOCUSED);
-	lv_obj_set_style_radius(btn,8,0);
-	lv_obj_set_style_pad_all(btn,8,0);
+	lv_obj_set_style_outline_width(btn,0,LV_STATE_FOCUS_KEY);
+	lv_obj_set_style_bg_opa(btn,LV_OPA_COVER,LV_STATE_FOCUS_KEY);
+	lv_obj_set_style_text_color(btn,gui_ui_color(GUI_COLOR_TEXT),LV_STATE_FOCUS_KEY);
+	lv_obj_set_style_radius(btn,gui_dp(24),0);
+	lv_obj_set_style_pad_all(btn,0,0);
 	lv_obj_set_style_border_width(btn,0,0);
 	lv_obj_set_style_shadow_width(btn,0,0);
-	lv_obj_set_style_text_color(btn,gui_dark?lv_color_white():lv_color_black(),0);
-	lv_obj_set_style_bg_color(btn,lv_color_darken(
-		lv_obj_get_style_bg_color(sysbar.bottom.bar,0),
-		LV_OPA_20
-	),0);
-	lv_obj_set_style_bg_opa(btn,LV_OPA_20,LV_STATE_PRESSED);
-	lv_obj_set_style_bg_opa(btn,LV_OPA_0,0);
-	lv_obj_set_size(btn,sysbar.size*2,LV_PCT(100));
+	lv_obj_set_style_text_color(btn,gui_ui_color(GUI_COLOR_TEXT2),0);
+	lv_obj_set_style_text_color(btn,gui_ui_color(GUI_COLOR_TEXT),LV_STATE_PRESSED);
+	lv_obj_set_style_bg_color(btn,gui_ui_color(GUI_COLOR_FILL),0);
+	lv_obj_set_style_bg_opa(btn,LV_OPA_COVER,LV_STATE_PRESSED);
+	lv_obj_set_style_bg_opa(btn,LV_OPA_TRANSP,0);
+	lv_obj_set_size(btn,bw,sysbar.rail?gui_dp(48):sysbar.nav_size);
 	lv_group_add_obj(gui_grp,btn);
 	lv_obj_add_event_cb(btn,show_bar,LV_EVENT_PRESSING,NULL);
 	if(cb)lv_obj_add_event_cb(btn,cb,LV_EVENT_CLICKED,NULL);
@@ -338,28 +380,42 @@ static void sysbar_draw_bottom(){
 	lv_obj_set_style_border_width(sysbar.bottom.bar,0,0);
 	lv_obj_set_scroll_dir(sysbar.bottom.bar,LV_DIR_NONE);
 	lv_obj_add_event_cb(sysbar.bottom.bar,show_bar,LV_EVENT_ALL,NULL);
-	lv_obj_set_size(sysbar.bottom.bar,gui_w,sysbar.size);
-	lv_obj_align(sysbar.bottom.bar,LV_ALIGN_BOTTOM_MID,0,0);
+	if(sysbar.rail){
+		lv_obj_set_size(sysbar.bottom.bar,sysbar.nav_size,gui_h-sysbar.size);
+		lv_obj_align(sysbar.bottom.bar,LV_ALIGN_TOP_RIGHT,-gui_ui.safe_r,sysbar.size);
+	}else{
+		lv_obj_set_size(sysbar.bottom.bar,gui_w,sysbar.nav_size);
+		lv_obj_align(sysbar.bottom.bar,LV_ALIGN_BOTTOM_MID,0,-gui_ui.safe_b);
+	}
 	set_bar_style(sysbar.bottom.bar,LV_PART_MAIN);
 
 	sysbar.bottom.buttons=lv_obj_create(sysbar.bottom.bar);
 	lv_obj_set_style_radius(sysbar.bottom.buttons,0,0);
-	lv_obj_set_style_pad_all(sysbar.bottom.buttons,gui_dpi/100,0);
+	lv_obj_set_style_pad_all(sysbar.bottom.buttons,0,0);
+	lv_obj_set_style_pad_gap(sysbar.bottom.buttons,sysbar.rail?gui_dp(24):0,0);
 	lv_obj_set_style_border_width(sysbar.bottom.buttons,0,0);
-	lv_obj_set_size(sysbar.bottom.buttons,LV_SIZE_CONTENT,LV_PCT(100));
 	lv_obj_set_style_bg_opa(sysbar.bottom.buttons,LV_OPA_0,0);
-	lv_obj_set_flex_flow(sysbar.bottom.buttons,LV_FLEX_FLOW_ROW);
-	lv_obj_set_height(sysbar.bottom.buttons,LV_PCT(100));
+	lv_obj_set_scroll_dir(sysbar.bottom.buttons,LV_DIR_NONE);
+	lv_obj_set_flex_flow(sysbar.bottom.buttons,sysbar.rail?LV_FLEX_FLOW_COLUMN:LV_FLEX_FLOW_ROW);
+	lv_obj_set_flex_align(
+		sysbar.bottom.buttons,
+		LV_FLEX_ALIGN_CENTER,
+		LV_FLEX_ALIGN_CENTER,
+		LV_FLEX_ALIGN_CENTER
+	);
+	lv_obj_set_size(sysbar.bottom.buttons,LV_SIZE_CONTENT,LV_SIZE_CONTENT);
 	lv_obj_center(sysbar.bottom.buttons);
 
 	sysbar.bottom.content.back=draw_bottom_button(LV_SYMBOL_LEFT,back_click);
 	sysbar.bottom.content.home=draw_bottom_button(LV_SYMBOL_HOME,home_click);
 	sysbar.bottom.content.keyboard=draw_bottom_button(LV_SYMBOL_KEYBOARD,keyboard_toggle);
 	sysbar.bottom.content.power=draw_bottom_button(LV_SYMBOL_POWER,power_click);
+	lv_obj_set_hidden(sysbar.bottom.content.keyboard,true);
+	lv_group_remove_obj(sysbar.bottom.content.keyboard);
 }
 
 static void sysbar_draw_top(){
-	int x=gui_dpi/8;
+	lv_coord_t x=gui_ui_status_left();
 	sysbar.top.bar=lv_obj_create(sysbar.screen);
 	lv_obj_set_style_radius(sysbar.top.bar,0,0);
 	lv_obj_set_style_pad_all(sysbar.top.bar,0,0);
@@ -368,16 +424,19 @@ static void sysbar_draw_top(){
 	lv_obj_add_event_cb(sysbar.top.bar,show_bar,LV_EVENT_ALL,NULL);
 	lv_obj_set_size(sysbar.top.bar,gui_w,sysbar.size);
 	lv_obj_align(sysbar.top.bar,LV_ALIGN_TOP_MID,0,0);
+	lv_obj_set_style_text_font(sysbar.top.bar,gui_font_small,0);
+	lv_obj_set_style_text_color(sysbar.top.bar,gui_ui_color(GUI_COLOR_TEXT),0);
 	set_bar_style(sysbar.top.bar,LV_PART_MAIN);
 
 	sysbar.top.content.time=lv_label_create(sysbar.top.bar);
 	lv_label_set_text(sysbar.top.content.time,"00:00");
-	lv_obj_align(sysbar.top.content.time,LV_ALIGN_LEFT_MID,x,0);
+	lv_obj_align(sysbar.top.content.time,LV_ALIGN_LEFT_MID,x,gui_ui.safe_t/2);
 
 	#ifndef ENABLE_UEFI
+	lv_coord_t r=gui_ui.safe_r+gui_dp(20);
 	sysbar.top.content.level=lv_label_create(sysbar.top.bar);
 	lv_label_set_text(sysbar.top.content.level,"000%");
-	lv_obj_align(sysbar.top.content.level,LV_ALIGN_RIGHT_MID,-x,0);
+	lv_obj_align(sysbar.top.content.level,LV_ALIGN_RIGHT_MID,-r,gui_ui.safe_t/2);
 
 	sysbar.top.content.battery=lv_label_create(sysbar.top.bar);
 	lv_label_set_text(sysbar.top.content.battery,LV_SYMBOL_BATTERY_EMPTY);
@@ -385,22 +444,23 @@ static void sysbar_draw_top(){
 		sysbar.top.content.battery,
 		sysbar.top.content.level,
 		LV_ALIGN_OUT_LEFT_MID,
-		-(gui_font_size/2),0
+		-gui_dp(6),0
 	);
 	#endif
 }
 
 int sysbar_draw(lv_obj_t*scr){
 	sysbar.screen=scr;
-	sysbar.size=gui_font_size+(gui_dpi/10);
-	gui_sh=gui_h-(sysbar.size*2);
+	sysbar.rail=gui_ui.rail;
+	sysbar.size=gui_ui_status_height();
+	sysbar.nav_size=gui_dp(sysbar.rail?56:48);
 	sysbar.content=lv_obj_create(scr);
 	lv_obj_set_scroll_dir(sysbar.content,LV_DIR_NONE);
 	lv_obj_set_style_radius(sysbar.content,0,0);
 	lv_obj_set_style_pad_all(sysbar.content,0,0);
 	lv_obj_set_style_border_width(sysbar.content,0,0);
-	lv_obj_set_size(sysbar.content,gui_sw,gui_sh);
-	lv_obj_set_pos(sysbar.content,0,sysbar.size);
+	lv_obj_set_style_bg_color(sysbar.content,gui_ui_color(GUI_COLOR_BG),0);
+	sysbar_update_area();
 
 	sysbar_draw_top();
 	sysbar_draw_bottom();
@@ -414,10 +474,14 @@ int sysbar_draw(lv_obj_t*scr){
 	lv_obj_set_checked(sysbar.bar_btn,true);
 	lv_obj_set_hidden(sysbar.bar_btn,true);
 	lv_obj_set_size(sysbar.bar_btn,bs,bs);
-	lv_obj_set_pos(sysbar.bar_btn,gui_w-bm,gui_h-sysbar.size-bm);
+	lv_obj_set_pos(sysbar.bar_btn,gui_w-bm,gui_h-sysbar.nav_size-bm);
 	lv_obj_set_style_shadow_color(sysbar.bar_btn,lv_palette_main(LV_PALETTE_GREY),0);
 	lv_obj_set_style_shadow_width(sysbar.bar_btn,gui_font_size,0);
 	lv_obj_set_style_radius(sysbar.bar_btn,LV_RADIUS_CIRCLE,0);
+	lv_obj_set_style_bg_color(sysbar.bar_btn,gui_ui_color(GUI_COLOR_ACCENT),0);
+	lv_obj_set_style_bg_color(sysbar.bar_btn,gui_ui_color(GUI_COLOR_ACCENT),LV_STATE_CHECKED);
+	lv_obj_set_style_text_color(sysbar.bar_btn,gui_ui_color(GUI_COLOR_ON_ACCENT),0);
+	lv_obj_set_style_shadow_opa(sysbar.bar_btn,LV_OPA_30,0);
 	lv_obj_t*txt=lv_label_create(sysbar.bar_btn);
 	lv_label_set_text(txt,"\uf066");
 	lv_obj_center(txt);
@@ -453,11 +517,11 @@ int sysbar_draw(lv_obj_t*scr){
 	lv_obj_set_pos(
 		sysbar.edit_menu,
 		gui_w-lv_obj_get_width(sysbar.edit_menu)-gui_font_size,
-		gui_h-sysbar.size-lv_obj_get_height(sysbar.edit_menu)-gui_font_size
+		gui_h-sysbar.nav_size-lv_obj_get_height(sysbar.edit_menu)-gui_font_size
 	);
 
 	ctrl_pad_draw();
-	snackbar_draw(sysbar.screen,sysbar.size,sysbar.size/2*3);
+	snackbar_draw(sysbar.screen,sysbar.nav_size,gui_dp(56));
 
 	lv_timer_create(sysbar_thread_cb,5000,&sysbar);
 	return 0;
@@ -469,11 +533,9 @@ void sysbar_set_full_screen(bool fs){
 	lv_obj_set_hidden(sysbar.bar_btn,!fs);
 	lv_obj_set_hidden(sysbar.top.bar,fs);
 	lv_obj_set_hidden(sysbar.bottom.bar,fs);
-	lv_obj_set_pos(sysbar.content,0,fs?0:sysbar.size);
 	if(fs)lv_group_add_obj(gui_grp,sysbar.bar_btn);
 	else lv_group_remove_obj(sysbar.bar_btn);
-	gui_sh=gui_h-(fs?0:sysbar.size*2);
-	lv_obj_set_size(sysbar.content,gui_sw,gui_sh);
+	sysbar_update_area();
 	struct gui_activity*act=guiact_get_last();
 	if(act){
 		act->w=gui_sw;
@@ -481,17 +543,7 @@ void sysbar_set_full_screen(bool fs){
 		lv_obj_set_size(act->page,act->w,act->h);
 		if(act->reg->resize)act->reg->resize(act);
 	}
-	if(fs){
-		lv_group_remove_obj(sysbar.bottom.content.back);
-		lv_group_remove_obj(sysbar.bottom.content.home);
-		lv_group_remove_obj(sysbar.bottom.content.keyboard);
-		lv_group_remove_obj(sysbar.bottom.content.power);
-	}else{
-		lv_group_add_obj(gui_grp,sysbar.bottom.content.back);
-		lv_group_add_obj(gui_grp,sysbar.bottom.content.home);
-		lv_group_add_obj(gui_grp,sysbar.bottom.content.keyboard);
-		lv_group_add_obj(gui_grp,sysbar.bottom.content.power);
-	}
+	sysbar_bottom_group(!fs);
 }
 
 void sysbar_hide_full_screen_btn(){
@@ -501,10 +553,7 @@ void sysbar_hide_full_screen_btn(){
 
 void sysbar_show_bar(){
 	if(!sysbar.full_screen)return;
-	lv_group_add_obj(gui_grp,sysbar.bottom.content.back);
-	lv_group_add_obj(gui_grp,sysbar.bottom.content.home);
-	lv_group_add_obj(gui_grp,sysbar.bottom.content.keyboard);
-	lv_group_add_obj(gui_grp,sysbar.bottom.content.power);
+	sysbar_bottom_group(true);
 	lv_obj_set_hidden(sysbar.top.bar,false);
 	lv_obj_set_hidden(sysbar.bottom.bar,false);
 	if(sysbar.hide)lv_timer_reset(sysbar.hide);

@@ -14,6 +14,9 @@ typedef enum{
 	FT_FONT_STYLE_ITALIC = 1<<0,
 	FT_FONT_STYLE_BOLD   = 1<<1
 }lv_ft_style;
+
+// select a face of a font collection (.ttc) through the style bits
+#define FT_FONT_FACE(n) ((lv_ft_style)(((n)&0xFF)<<8))
 extern void lv_ft_destroy(lv_font_t*font);
 extern bool lv_freetype_init(uint16_t max_faces, uint16_t max_sizes, uint32_t max_bytes);
 extern void lv_freetype_destroy(void);

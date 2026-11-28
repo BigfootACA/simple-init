@@ -20,6 +20,7 @@
 #ifdef ENABLE_GUI
 #include"gui.h"
 #include"gui/tools.h"
+#include"gui/metrics.h"
 
 struct bootmenu;
 struct bootmenu_item;
@@ -29,8 +30,9 @@ struct bootmenu{
 	lv_anim_t anim_exec;
 	lv_coord_t si,bw;
 	lv_label_long_mode_t lm;
-	lv_obj_t*scr;
+	lv_obj_t*scr,*col,*bar,*time_row,*time_r;
 	lv_obj_t*bg,*page,*btn,*title,*time;
+	int timeout_total;
 	lv_timer_t*auto_boot;
 	list*items;
 	bool do_auto_boot;
@@ -68,7 +70,15 @@ static int bootmenu_clean(struct bootmenu*bm){
 }
 
 #ifdef ENABLE_UEFI
+// gui.dark default of the build (DEFAULT_DARK), used to restore the theme
+#ifdef DEFAULT_DARK
+#define gui_dark_default true
+#else
+#define gui_dark_default false
+#endif
+
 static void enter_simple_init(void*d __attribute__((unused))){
+	gui_dark=confd_get_boolean("gui.dark",gui_dark_default);
 	gui_screen_init();
 	gui_draw();
 }
@@ -142,7 +152,8 @@ static void bootmenu_boot(void*data){
 static void bootmenu_remove_auto_boot(struct bootmenu*bm){
 	if(!bm->auto_boot)return;
 	lv_timer_del(bm->auto_boot);
-	lv_obj_set_hidden(bm->time,true);
+	lv_obj_set_hidden(bm->time_row,true);
+	lv_obj_set_hidden(bm->bar,true);
 	bm->auto_boot=NULL;
 }
 
@@ -189,12 +200,15 @@ static void bootmenu_item_click(lv_event_t*e){
 		LIST_DATA_DECLARE(item,o,struct bootmenu_item*);
 		if(item&&item->btn){
 			lv_obj_set_checked(item->btn,false);
+			lv_obj_set_checked(item->img,false);
 			lv_obj_clear_state(item->img,LV_STATE_FOCUSED);
-			lv_obj_add_flag(item->chk,LV_OBJ_FLAG_HIDDEN);
+			if(item->parent||item->cfg.mode!=BOOT_FOLDER)
+				lv_obj_add_flag(item->chk,LV_OBJ_FLAG_HIDDEN);
 		}
 	}while((o=o->next));
 	lv_obj_set_enabled(bi->bm->btn,true);
 	lv_obj_set_checked(bi->btn,true);
+	lv_obj_set_checked(bi->img,true);
 	lv_obj_clear_flag(bi->chk,LV_OBJ_FLAG_HIDDEN);
 	bi->bm->selected=bi;
 }
@@ -210,14 +224,23 @@ static void bootmenu_auto_boot(struct bootmenu*bm){
 		);
 	}else{
 		if(bm->anim&&!bm->anim_done)return;
-		lv_obj_set_hidden(bm->time,false);
+		lv_obj_set_hidden(bm->time_row,false);
 		char*tout=confd_get_string("boot.timeout_text",NULL);
-		lv_label_set_text_fmt(
-			bm->time,
-			tout?tout:_("Auto boot in %d seconds"),
-			bm->timeout
-		);
-		if(tout)free(tout);
+		if(tout){
+			// custom text keeps the old single line form
+			lv_label_set_text_fmt(bm->time,tout,bm->timeout);
+			lv_label_set_text(bm->time_r,"");
+			free(tout);
+		}else{
+			// "<entry>            7 s"
+			lv_label_set_text(bm->time,bm->selected?_(bm->selected->cfg.desc):"");
+			lv_label_set_text_fmt(bm->time_r,"%d s",bm->timeout);
+		}
+		if(bm->timeout_total>0){
+			lv_obj_set_hidden(bm->bar,false);
+			lv_bar_set_range(bm->bar,0,bm->timeout_total);
+			lv_bar_set_value(bm->bar,bm->timeout_total-bm->timeout,LV_ANIM_OFF);
+		}
 		bm->timeout--;
 		lv_disp_trig_activity(NULL);
 	}
@@ -227,19 +250,36 @@ static void bootmenu_auto_boot_cb(lv_timer_t*tsk){
 	bootmenu_auto_boot(tsk->user_data);
 }
 
+// monochrome glyphs from the built-in symbol font
+static const char*bootmenu_glyph(boot_config*cfg){
+	if(strcmp(cfg->ident,"edl")==0)return "\uf019";        // download
+	if(strcmp(cfg->ident,"recovery")==0)return "\uf0ad";   // wrench
+	if(strcmp(cfg->ident,"bootloader")==0)return "\uf2db"; // microchip
+	if(strcmp(cfg->ident,"reboots")==0)return "\uf2f9";    // redo-alt
+	if(strcmp(cfg->ident,"uefi-bootmenu")==0)return "\uf0cb"; // list-ol
+	switch(cfg->mode){
+		case BOOT_EXIT:return "\uf04b";                     // play
+		case BOOT_SIMPLE_INIT:
+		case BOOT_SYSTEM:return "\uf00a";                   // th
+		case BOOT_LINUX:
+		case BOOT_SWITCHROOT:return "\uf17c";               // linux
+		case BOOT_KEXEC:return "\uf135";                    // rocket
+		case BOOT_EFI:
+		case BOOT_UEFI_OPTION:return "\uf0a0";              // hdd
+		case BOOT_CHARGER:return "\uf240";                  // battery-full
+		case BOOT_REBOOT:return "\uf2f9";                   // redo-alt
+		case BOOT_POWEROFF:
+		case BOOT_HALT:return "\uf011";                     // power-off
+		case BOOT_LUA:return "\uf121";                      // code
+		case BOOT_FOLDER:return "\uf07b";                   // folder
+		default:return "\uf054";                            // chevron-right
+	}
+}
+
 static void bootmenu_add(struct bootmenu*bm,char*c){
 	struct bootmenu_item*bi;
-	static lv_coord_t grid_row[]={
-		LV_GRID_FR(1),
-		LV_GRID_TEMPLATE_LAST
-	},grid_col[]={
-		0,LV_GRID_FR(1),0,
-		LV_GRID_TEMPLATE_LAST
-	};
 	if(!(bi=malloc(sizeof(struct bootmenu_item))))return;
 	memset(bi,0,sizeof(struct bootmenu_item));
-	if(grid_col[0]!=bm->si)grid_col[0]=bm->si;
-	if(grid_col[2]!=bm->si)grid_col[2]=bm->si;
 	if(c){
 		boot_config*cfg=boot_get_config(c);
 		if(!cfg)goto fail;
@@ -257,55 +297,58 @@ static void bootmenu_add(struct bootmenu*bm,char*c){
 	}
 	bi->bm=bm;
 	bi->btn=lv_obj_create(bm->page);
-	lv_obj_set_size(bi->btn,bm->bw,LV_SIZE_CONTENT);
+	lv_obj_set_size(bi->btn,bm->bw,gui_dp(gui_ui.short_height?44:52));
 	lv_obj_set_scroll_dir(bi->btn,LV_DIR_NONE);
-	lv_obj_set_grid_dsc_array(bi->btn,grid_col,grid_row);
+	lv_obj_clear_flag(bi->btn,LV_OBJ_FLAG_SCROLLABLE);
+	lv_style_set_btn_item(bi->btn);
+	lv_obj_set_style_outline_width(bi->btn,0,LV_STATE_FOCUS_KEY);
+	lv_obj_set_style_bg_opa(bi->btn,LV_OPA_COVER,LV_STATE_FOCUS_KEY);
+	lv_obj_set_style_pad_left(bi->btn,gui_dp(12),0);
+	lv_obj_set_style_pad_right(bi->btn,gui_dp(16),0);
+	lv_obj_set_style_pad_ver(bi->btn,0,0);
+	lv_obj_set_style_pad_column(bi->btn,gui_dp(14),0);
+	lv_obj_set_flex_flow(bi->btn,LV_FLEX_FLOW_ROW);
+	lv_obj_set_flex_align(bi->btn,LV_FLEX_ALIGN_START,LV_FLEX_ALIGN_CENTER,LV_FLEX_ALIGN_CENTER);
 	lv_obj_add_event_cb(bi->btn,bootmenu_item_click,LV_EVENT_CLICKED,bi);
 	lv_obj_add_event_cb(bi->btn,bootmenu_item_released,LV_EVENT_RELEASED,bi);
 	lv_obj_add_event_cb(bi->btn,bootmenu_item_focused,LV_EVENT_FOCUSED,bi);
-	lv_obj_set_style_outline_width(bi->btn,gui_dpi/100,LV_STATE_FOCUSED);
-	lv_obj_set_style_outline_color(bi->btn,lv_theme_get_color_primary(bi->btn),LV_STATE_FOCUSED);
 	lv_group_add_obj(gui_grp,bi->btn);
 	if(list_obj_add_new(&bm->items,bi)!=0){
 		telog_error("cannot add item list");
 		abort();
 	}
 
-	// boot item image
-	bi->w_img=lv_draw_wrapper(bi->btn,NULL,NULL,bm->si,bm->si);
-	lv_obj_set_grid_cell(
-		bi->w_img,
-		LV_GRID_ALIGN_STRETCH,0,1,
-		LV_GRID_ALIGN_STRETCH,0,1
-	);
-	bi->img=lv_img_create(bi->w_img);
+	// leading glyph: secondary color, primary when checked
+	bi->w_img=NULL;
+	bi->img=lv_label_create(bi->btn);
 	lv_obj_clear_flag(bi->img,LV_OBJ_FLAG_CLICKABLE);
-	lv_img_set_size_mode(bi->img,LV_IMG_SIZE_MODE_REAL);
-	if(c)lv_img_src_try(bi->img,"bootitem",bi->cfg.ident,bi->cfg.icon);
-	else lv_img_src_try(bi->img,"bootitem",NULL,"@bootitem-back");
-	lv_img_fill_image(bi->img,bm->si,bm->si);
-	lv_obj_center(bi->img);
+	lv_obj_set_width(bi->img,gui_dp(24));
+	lv_obj_set_style_text_align(bi->img,LV_TEXT_ALIGN_CENTER,0);
+	lv_obj_set_style_text_font(bi->img,gui_symbol_font(gui_dp(16)),0);
+	lv_obj_set_style_text_color(bi->img,gui_ui_color(GUI_COLOR_TEXT2),0);
+	lv_obj_set_style_text_color(bi->img,gui_ui_color(GUI_COLOR_TEXT),LV_STATE_CHECKED);
+	lv_label_set_text(bi->img,c?bootmenu_glyph(&bi->cfg):"\uf060");
+	lv_obj_add_flag(bi->img,LV_OBJ_FLAG_EVENT_BUBBLE);
 
 	bi->title=lv_label_create(bi->btn);
 	lv_obj_clear_flag(bi->title,LV_OBJ_FLAG_CLICKABLE);
 	lv_label_set_long_mode(bi->title,bm->lm);
 	lv_label_set_text(bi->title,_(c?bi->cfg.desc:"Go back"));
-	lv_obj_set_align(bi->title,LV_ALIGN_LEFT_MID);
-	lv_obj_set_grid_cell(
-		bi->title,
-		LV_GRID_ALIGN_STRETCH,1,1,
-		LV_GRID_ALIGN_CENTER,0,1
-	);
+	lv_obj_set_flex_grow(bi->title,1);
+	lv_obj_set_style_text_color(bi->title,gui_ui_color(GUI_COLOR_TEXT),0);
 
-	bi->chk=lv_img_create(bi->btn);
-	lv_obj_add_flag(bi->chk,LV_OBJ_FLAG_HIDDEN);
-	lv_img_set_src(bi->chk,LV_SYMBOL_OK);
-	lv_img_set_size_mode(bi->chk,LV_IMG_SIZE_MODE_REAL);
-	lv_obj_set_grid_cell(
-		bi->chk,
-		LV_GRID_ALIGN_END,2,1,
-		LV_GRID_ALIGN_CENTER,0,1
-	);
+	// trailing mark: a check for the selected entry, a chevron for folders
+	bi->chk=lv_label_create(bi->btn);
+	lv_obj_clear_flag(bi->chk,LV_OBJ_FLAG_CLICKABLE);
+	lv_obj_set_style_text_font(bi->chk,gui_symbol_font(gui_dp(14)),0);
+	if(c&&bi->cfg.mode==BOOT_FOLDER){
+		lv_label_set_text(bi->chk,LV_SYMBOL_RIGHT);
+		lv_obj_set_style_text_color(bi->chk,gui_ui_color(GUI_COLOR_TEXT2),0);
+	}else{
+		lv_label_set_text(bi->chk,LV_SYMBOL_OK);
+		lv_obj_set_style_text_color(bi->chk,gui_ui_color(GUI_COLOR_TEXT),0);
+		lv_obj_add_flag(bi->chk,LV_OBJ_FLAG_HIDDEN);
+	}
 
 	if(c)switch(bi->cfg.mode){
 		case BOOT_NONE:
@@ -320,6 +363,8 @@ static void bootmenu_add(struct bootmenu*bm,char*c){
 			if(!bm->do_auto_boot)break;
 			if(strcmp(bm->def,bi->cfg.ident)!=0)break;
 			lv_obj_set_enabled(bm->btn,true);
+			lv_obj_set_checked(bi->btn,true);
+			lv_obj_set_checked(bi->img,true);
 			lv_obj_clear_flag(bi->chk,LV_OBJ_FLAG_HIDDEN);
 			lv_obj_scroll_to_view(bi->btn,LV_ANIM_OFF);
 			lv_group_focus_obj(bi->btn);
@@ -347,6 +392,7 @@ static int bootmenu_load(struct bootmenu*bm){
 	char**cs=confd_ls("boot.configs");
 	if(cs){
 		bm->timeout=confd_get_integer("boot.timeout",10);
+		bm->timeout_total=bm->timeout;
 		bm->def=confd_get_string("boot.current",NULL);
 		if(!bm->def)bm->def=confd_get_string("boot.default",NULL);
 		if(bm->folder[0])bootmenu_add(bm,NULL);
@@ -402,63 +448,133 @@ int bootmenu_draw(){
 	}
 	bm->do_auto_boot=true;
 
-	bm->scr=lv_draw_wrapper(lv_scr_act(),NULL,NULL,gui_w,gui_h);
-	lv_obj_set_style_pad_all(bm->scr,gui_font_size/2,0);
-	lv_obj_set_flex_flow(bm->scr,LV_FLEX_FLOW_COLUMN);
-	lv_obj_set_flex_align(
-		bm->scr,
-		LV_FLEX_ALIGN_CENTER,
-		LV_FLEX_ALIGN_CENTER,
-		LV_FLEX_ALIGN_CENTER
-	);
+	// the boot menu is dark unless gui.bootmenu.dark is false;
+	// simple init gets gui.dark back when it is entered
+	gui_dark=confd_get_boolean("gui.bootmenu.dark",true);
+	gui_theme_apply();
 
-	bm->bg=lv_img_create(bm->scr);
-	lv_obj_set_size(bm->bg,gui_sw,gui_sh);
+	// background picture stays behind the column
+	bm->bg=lv_img_create(lv_scr_act());
+	lv_obj_set_size(bm->bg,gui_w,gui_h);
 	lv_obj_set_pos(bm->bg,0,0);
 	lv_obj_set_hidden(bm->bg,true);
 	if(confd_get_boolean("gui.show_background",true)){
 		lv_img_set_src(bm->bg,bm->bg_path);
-		lv_img_fill_image(bm->bg,gui_sw,gui_sh);
+		lv_img_fill_image(bm->bg,gui_w,gui_h);
 		lv_img_t*x=(lv_img_t*)bm->bg;
 		if(x->w>0&&x->h>0)lv_obj_set_hidden(bm->bg,false);
 	}
 
+	// one centered column at every size, on the bottom in compact portrait
+	bool sh=gui_ui.short_height;
+	bool bottom=!gui_ui.landscape&&gui_ui.size==GUI_SIZE_COMPACT;
+	lv_coord_t pad_t=gui_dp(sh?12:24)+(gui_ui.cut_r>0&&!gui_ui.landscape?gui_ui_status_height():0)+gui_ui.safe_t;
+	lv_coord_t pad_b=gui_dp(sh?12:32)+gui_ui.safe_b;
+	lv_coord_t pad_l=gui_dp(sh?20:24)+gui_ui.safe_l;
+	lv_coord_t pad_r=gui_dp(sh?20:24)+gui_ui.safe_r;
+	lv_coord_t col_w=MIN(gui_dp(440),gui_w-pad_l-pad_r);
+	bm->scr=lv_draw_wrapper(lv_scr_act(),NULL,NULL,gui_w,gui_h);
+	lv_obj_set_style_pad_top(bm->scr,pad_t,0);
+	lv_obj_set_style_pad_bottom(bm->scr,pad_b,0);
+	lv_obj_set_style_pad_left(bm->scr,pad_l,0);
+	lv_obj_set_style_pad_right(bm->scr,pad_r,0);
+	lv_obj_set_flex_flow(bm->scr,LV_FLEX_FLOW_COLUMN);
+	lv_obj_set_flex_align(
+		bm->scr,
+		bottom?LV_FLEX_ALIGN_END:LV_FLEX_ALIGN_CENTER,
+		LV_FLEX_ALIGN_CENTER,
+		LV_FLEX_ALIGN_CENTER
+	);
+
+	bm->col=lv_draw_wrapper(bm->scr,NULL,NULL,col_w,LV_SIZE_CONTENT);
+	lv_obj_set_style_pad_all(bm->col,0,0);
+	lv_obj_set_style_pad_row(bm->col,gui_dp(sh?8:16),0);
+	lv_obj_set_flex_flow(bm->col,LV_FLEX_FLOW_COLUMN);
+
 	char*title=confd_get_string("boot.title",NULL);
-	bm->title=lv_label_create(bm->scr);
+	bm->title=lv_label_create(bm->col);
 	lv_label_set_text(bm->title,title?title:_("Boot Menu"));
-	lv_obj_set_style_bg_opa(bm->title,LV_OPA_0,0);
-	lv_obj_set_style_pad_ver(bm->title,gui_font_size/4,0);
-	lv_obj_set_style_pad_hor(bm->title,gui_font_size/2,0);
-	lv_obj_set_style_radius(bm->title,gui_font_size/4,0);
-	lv_obj_set_style_text_align(bm->title,LV_TEXT_ALIGN_CENTER,0);
+	lv_obj_set_width(bm->title,lv_pct(100));
+	lv_obj_set_style_text_font(bm->title,sh?gui_font:gui_font_large,0);
+	lv_obj_set_style_text_color(bm->title,gui_ui_color(GUI_COLOR_TEXT),0);
+	lv_obj_set_style_pad_left(bm->title,gui_dp(12),0);
+	lv_obj_set_style_pad_bottom(bm->title,gui_dp(sh?0:8),0);
 	if(title)free(title);
 
-	bm->page=lv_obj_create(bm->scr);
+	// the list scrolls only when it does not fit
+	lv_coord_t lh=lv_font_get_line_height(gui_font_small);
+	lv_coord_t used=lv_font_get_line_height(sh?gui_font:gui_font_large)+gui_dp(sh?0:8)
+		+lh+gui_dp(2)+gui_dp(sh?44:48)+gui_dp(sh?4:16)+gui_dp(10)*2+gui_dp(sh?8:16)*2;
+	bm->page=lv_obj_create(bm->col);
 	lv_obj_set_scroll_dir(bm->page,LV_DIR_VER);
 	lv_obj_set_style_border_width(bm->page,0,0);
+	lv_obj_set_style_radius(bm->page,0,0);
+	lv_obj_set_style_pad_all(bm->page,0,0);
+	lv_obj_set_style_pad_row(bm->page,gui_dp(4),0);
+	lv_obj_set_style_pad_column(bm->page,gui_dp(8),0);
 	lv_obj_set_style_bg_opa(bm->page,LV_OPA_0,LV_STATE_DEFAULT);
 	lv_obj_add_event_cb(bm->page,bootmenu_remove_auto_boot_cb,LV_EVENT_PRESSING,bm);
-	lv_obj_set_width(bm->page,lv_pct(100));
+	lv_obj_set_size(bm->page,lv_pct(100),LV_SIZE_CONTENT);
+	lv_obj_set_style_max_height(bm->page,MAX(gui_h-pad_t-pad_b-used,gui_dp(96)),0);
 	lv_obj_set_flex_flow(bm->page,LV_FLEX_FLOW_ROW_WRAP);
-	lv_obj_set_flex_grow(bm->page,1);
 
-	bm->time=lv_label_create(bm->scr);
-	lv_obj_set_style_text_font(bm->time,gui_font_small,LV_STATE_DEFAULT);
-	lv_obj_set_hidden(bm->time,true);
+	// footer: countdown, a hairline progress and the boot button
+	lv_obj_t*foot=lv_draw_wrapper(bm->col,NULL,NULL,lv_pct(100),LV_SIZE_CONTENT);
+	lv_obj_set_style_pad_all(foot,0,0);
+	lv_obj_set_style_pad_hor(foot,gui_dp(4),0);
+	lv_obj_set_style_pad_top(foot,gui_dp(sh?4:16),0);
+	lv_obj_set_style_pad_row(foot,gui_dp(10),0);
+	lv_obj_set_flex_flow(foot,LV_FLEX_FLOW_COLUMN);
 
-	bm->btn=lv_draw_button(bm->scr,_("Boot"),false,bootmenu_click,bm);
-	lv_obj_set_style_max_width(bm->btn,gui_dpi*2,0);
-	lv_obj_set_width(bm->btn,lv_pct(100));
+	bm->time_row=lv_obj_create(foot);
+	lv_obj_remove_style_all(bm->time_row);
+	lv_obj_set_size(bm->time_row,lv_pct(100),LV_SIZE_CONTENT);
+	lv_obj_set_flex_flow(bm->time_row,LV_FLEX_FLOW_ROW);
+	lv_obj_set_flex_align(bm->time_row,LV_FLEX_ALIGN_SPACE_BETWEEN,LV_FLEX_ALIGN_CENTER,LV_FLEX_ALIGN_CENTER);
+	lv_obj_set_style_text_font(bm->time_row,gui_font_small,0);
+	lv_obj_set_style_text_color(bm->time_row,gui_ui_color(GUI_COLOR_TEXT2),0);
+	lv_obj_set_hidden(bm->time_row,true);
+	bm->time=lv_label_create(bm->time_row);
+	lv_label_set_long_mode(bm->time,LV_LABEL_LONG_DOT);
+	lv_obj_set_flex_grow(bm->time,1);
+	lv_label_set_text(bm->time,"");
+	bm->time_r=lv_label_create(bm->time_row);
+	lv_label_set_text(bm->time_r,"");
+
+	bm->bar=lv_bar_create(foot);
+	lv_obj_set_size(bm->bar,lv_pct(100),gui_dp(2));
+	lv_obj_set_style_radius(bm->bar,0,LV_PART_MAIN);
+	lv_obj_set_style_radius(bm->bar,0,LV_PART_INDICATOR);
+	lv_obj_set_style_bg_color(bm->bar,lv_color_hex(gui_dark?0x2C2C2E:0xE5E5EA),LV_PART_MAIN);
+	lv_obj_set_style_bg_opa(bm->bar,LV_OPA_COVER,LV_PART_MAIN);
+	lv_obj_set_style_bg_color(bm->bar,gui_ui_color(GUI_COLOR_TEXT),LV_PART_INDICATOR);
+	lv_obj_set_hidden(bm->bar,true);
+
+	bm->btn=lv_draw_button(foot,_("Boot"),false,bootmenu_click,bm);
+	lv_obj_set_size(bm->btn,lv_pct(100),gui_dp(sh?44:48));
+	lv_obj_set_style_radius(bm->btn,gui_dp(24),0);
+	lv_obj_set_style_shadow_width(bm->btn,0,0);
+	// primary button: keep the accent in every state (the tonal button
+	// style of lv_draw_button would turn it light grey when focused)
+	lv_color_t acc=gui_ui_color(GUI_COLOR_ACCENT);
+	lv_color_t acc2=gui_dark?lv_color_darken(acc,LV_OPA_20):lv_color_lighten(acc,LV_OPA_20);
+	lv_obj_set_style_bg_color(bm->btn,acc,0);
+	lv_obj_set_style_bg_color(bm->btn,acc2,LV_STATE_PRESSED);
+	lv_obj_set_style_bg_color(bm->btn,acc2,LV_STATE_FOCUS_KEY);
+	lv_obj_set_style_bg_color(bm->btn,acc,LV_STATE_DISABLED);
+	lv_obj_set_style_text_color(bm->btn,gui_ui_color(GUI_COLOR_ON_ACCENT),0);
+	lv_obj_set_style_text_opa(bm->btn,LV_OPA_COVER,LV_STATE_DISABLED);
+	lv_obj_set_style_bg_opa(bm->btn,LV_OPA_40,LV_STATE_DISABLED);
+	lv_obj_set_style_outline_width(bm->btn,gui_dp(2),LV_STATE_FOCUS_KEY);
+	lv_obj_set_style_outline_pad(bm->btn,gui_dp(2),LV_STATE_FOCUS_KEY);
+	lv_obj_set_style_outline_color(bm->btn,gui_ui_color(GUI_COLOR_TEXT2),LV_STATE_FOCUS_KEY);
 
 	lv_obj_update_layout(bm->page);
+	int cols=lv_coord_border(confd_get_integer("gui.bootmenu.column",1),255,1);
 	bm->bw=(
-		lv_obj_get_width(bm->page)-
-		lv_obj_get_style_pad_right(bm->page,0)-
-		lv_obj_get_style_pad_column(bm->page,0)-
-		lv_obj_get_style_pad_left(bm->page,0)
-	)/lv_coord_border(confd_get_integer(
-		"gui.bootmenu.column",gui_w>gui_h?2:1
-	),255,1);
+		lv_obj_get_content_width(bm->page)-
+		lv_obj_get_style_pad_column(bm->page,0)*(cols-1)
+	)/cols;
 	bootmenu_load(bm);
 
 	if(confd_get_boolean("gui.anim",true))anim_init(bm);

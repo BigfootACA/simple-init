@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="UTF-8" ?>
-<SimpleInitGUI compatible="2">
+<SimpleInitGUI compatible="2" style:pad-all="0">
 	<Code id="code-reboot">if not feature("uefi")then init.reboot()end</Code>
 	<Code id="code-reboot-cold">if feature("uefi")then uefi.Reboot("cold")end</Code>
 	<Code id="code-reboot-warm">if feature("uefi")then uefi.Reboot("warm")end</Code>
@@ -7,161 +7,138 @@
 	<Code id="code-fastboot">if feature("uefi")then uefi.Reboot("fastboot") else init.reboot("bootloader")end</Code>
 	<Code id="code-recovery">if feature("uefi")then uefi.Reboot("recovery") else init.reboot("recovery")end</Code>
 	<Code id="code-edl">if feature("uefi")then uefi.Reboot("edl") else init.reboot("edl")end</Code>
-	<VerticalBox
-		attr:width="?gui_dpi*2"
-		attr:max-width="80%"
-		attr:max-height="80%"
-		attr:min-width="20%"
-		attr:min-height="20%"
-		attr:center="true"
-		style:pad-all="20">
-		<Label
-			style:text-align="center"
+
+	<!-- minimal: a text list on a plain surface, no icons, no frames -->
+	<Style class="surface"
+		bg-color="?ui_color('surface')"
+		bg-opa="255"
+		border-width="0"
+		shadow-width="0"
+		pad-left="0"
+		pad-right="0"
+		pad-row="0"/>
+	<Style class="title"
+		text-color="?ui_color('text2')"
+		pad-left="?dp(24)"
+		pad-right="?dp(24)"
+		pad-top="?dp(10)"
+		pad-bottom="?dp(8)"/>
+	<Style class="row"
+		bg-opa="0"
+		bg-color="?ui_color('fill')"
+		radius="0"
+		shadow-width="0"
+		outline-width="0"
+		border-width="1"
+		border-side="top"
+		border-color="?ui_color('hair')"
+		pad-left="?dp(24)"
+		pad-right="?dp(24)"
+		pad-top="0"
+		pad-bottom="0"
+		text-color="?ui_color('text')"/>
+	<Style class="row" state="pressed" bg-opa="255"/>
+	<Style class="row" state="focus-key" bg-opa="255"/>
+	<Style class="row-first"
+		bg-opa="0"
+		bg-color="?ui_color('fill')"
+		radius="0"
+		shadow-width="0"
+		outline-width="0"
+		border-width="0"
+		pad-left="?dp(24)"
+		pad-right="?dp(24)"
+		pad-top="0"
+		pad-bottom="0"
+		text-color="?ui_color('text')"/>
+	<Style class="row-first" state="pressed" bg-opa="255"/>
+	<Style class="row-first" state="focus-key" bg-opa="255"/>
+	<Style class="danger" text-color="?ui_color('danger')"/>
+
+	<If condition="ui_sheet()">
+		<!-- compact portrait: a sheet on the bottom edge; it is moved down so its lower corners are hidden -->
+		<VerticalBox
+			ref-style:main="surface"
 			attr:width="100%"
-			attr:text="Select an action you want to do"/>
-		<If condition="feature('uefi')">
-			<ButtonItem
-				id="btn-reboot-cold"
-				event:clicked="code-reboot-cold"
-				attr:grid-dsc="auto|#1@#1"
-				attr:width="100%">
-				<Wrapper
-					attr:content-size="?gui_font_size*2"
-					attr:grid-cell="center"
-					style:pad-all="0">
-					<Image
-						attr:size-mode="real"
-						attr:fill="?gui_font_size*2"
-						attr:src="@reboot-reboot-cold"
-						attr:center="true"/>
-				</Wrapper>
-				<Label
-					attr:text="Cold Reboot"
-					attr:long-mode="dot"
-					attr:grid-cell="stretch:center"/>
-			</ButtonItem>
-			<ButtonItem
-				id="btn-reboot-warm"
-				event:clicked="code-reboot-warm"
-				attr:grid-dsc="auto|#1@#1"
-				attr:width="100%">
-				<Wrapper
-					attr:content-size="?gui_font_size*2"
-					attr:grid-cell="center"
-					style:pad-all="0">
-					<Image
-						attr:size-mode="real"
-						attr:fill="?gui_font_size*2"
-						attr:src="@reboot-reboot-warm"
-						attr:center="true"/>
-				</Wrapper>
-				<Label
-					attr:text="Warm Reboot"
-					attr:long-mode="dot"
-					attr:grid-cell="stretch:center"/>
-			</ButtonItem>
-		</If><Else>
-			<ButtonItem
-				id="btn-reboot"
-				event:clicked="code-reboot"
-				attr:grid-dsc="auto|#1@#1"
-				attr:width="100%">
-				<Wrapper
-					attr:content-size="?gui_font_size*2"
-					attr:grid-cell="center"
-					style:pad-all="0">
-					<Image
-						attr:size-mode="real"
-						attr:fill="?gui_font_size*2"
-						attr:src="@reboot-reboot"
-						attr:center="true"/>
-				</Wrapper>
-				<Label
-					attr:text="Reboot"
-					attr:long-mode="dot"
-					attr:grid-cell="stretch:center"/>
-			</ButtonItem>
-		</Else>
-		<ButtonItem
-			id="btn-edl"
-			event:clicked="code-edl"
-			attr:grid-dsc="auto|#1@#1"
-			attr:width="100%">
-			<Wrapper
-				attr:content-size="?gui_font_size*2"
-				attr:grid-cell="center"
-				style:pad-all="0">
-				<Image
-					attr:size-mode="real"
-					attr:fill="?gui_font_size*2"
-					attr:src="@reboot-edl"
-					attr:center="true"/>
+			attr:height="auto"
+			attr:align="in-bottom-mid"
+			style:radius="?dp(24)"
+			style:translate-y="?dp(24)"
+			style:pad-top="?dp(8)"
+			style:pad-bottom="?dp(32)">
+			<Wrapper attr:width="100%" attr:height="?dp(14)" style:pad-all="0">
+				<Box
+					attr:width="?dp(32)"
+					attr:height="?dp(4)"
+					attr:center="true"
+					style:radius="?dp(2)"
+					style:border-width="0"
+					style:bg-color="?ui_color('hair')"/>
 			</Wrapper>
-			<Label
-				attr:text="Reboot into EDL (9008)"
-				attr:long-mode="dot"
-				attr:grid-cell="stretch:center"/>
-		</ButtonItem>
-		<ButtonItem
-			id="btn-recovery"
-			event:clicked="code-recovery"
-			attr:grid-dsc="auto|#1@#1"
-			attr:width="100%">
-			<Wrapper
-				attr:content-size="?gui_font_size*2"
-				attr:grid-cell="center"
-				style:pad-all="0">
-				<Image
-					attr:size-mode="real"
-					attr:fill="?gui_font_size*2"
-					attr:src="@reboot-recovery"
-					attr:center="true"/>
-			</Wrapper>
-			<Label
-				attr:text="Reboot into Recovery"
-				attr:long-mode="dot"
-				attr:grid-cell="stretch:center"/>
-		</ButtonItem>
-		<ButtonItem
-			id="btn-fastboot"
-			style:outline-width="1"
-			event:clicked="code-fastboot"
-			attr:grid-dsc="auto|#1@#1"
-			attr:width="100%">
-			<Wrapper
-				attr:content-size="?gui_font_size*2"
-				attr:grid-cell="center"
-				style:pad-all="0">
-				<Image
-					attr:size-mode="real"
-					attr:fill="?gui_font_size*2"
-					attr:src="@reboot-fastboot"
-					attr:center="true"/>
-			</Wrapper>
-			<Label
-				attr:text="Reboot into Bootloader"
-				attr:long-mode="dot"
-				attr:grid-cell="stretch:center"/>
-		</ButtonItem>
-		<ButtonItem
-			id="btn-poweroff"
-			event:clicked="code-poweroff"
-			attr:grid-dsc="auto|#1@#1"
-			attr:width="100%">
-			<Wrapper
-				attr:content-size="?gui_font_size*2"
-				attr:grid-cell="center"
-				style:pad-all="0">
-				<Image
-					attr:size-mode="real"
-					attr:fill="?gui_font_size*2"
-					attr:src="@reboot-poweroff"
-					attr:center="true"/>
-			</Wrapper>
-			<Label
-				attr:text="Power Off"
-				attr:long-mode="dot"
-				attr:grid-cell="start:center"/>
-		</ButtonItem>
-	</VerticalBox>
+			<Label ref-style:main="title" attr:width="100%" attr:text="Select an action you want to do"/>
+			<If condition="feature('uefi')">
+				<Button ref-style:main="row-first" id="sheet-reboot-cold" event:clicked="code-reboot-cold" attr:width="100%" attr:height="?dp(52)">
+					<Label attr:text="Cold Reboot" attr:align="in-left-mid"/>
+				</Button>
+				<Button ref-style:main="row" id="sheet-reboot-warm" event:clicked="code-reboot-warm" attr:width="100%" attr:height="?dp(52)">
+					<Label attr:text="Warm Reboot" attr:align="in-left-mid"/>
+				</Button>
+			</If><Else>
+				<Button ref-style:main="row-first" id="sheet-reboot" event:clicked="code-reboot" attr:width="100%" attr:height="?dp(52)">
+					<Label attr:text="Reboot" attr:align="in-left-mid"/>
+				</Button>
+			</Else>
+			<Button ref-style:main="row" id="sheet-edl" event:clicked="code-edl" attr:width="100%" attr:height="?dp(52)">
+				<Label attr:text="Reboot into EDL (9008)" attr:align="in-left-mid"/>
+			</Button>
+			<Button ref-style:main="row" id="sheet-recovery" event:clicked="code-recovery" attr:width="100%" attr:height="?dp(52)">
+				<Label attr:text="Reboot into Recovery" attr:align="in-left-mid"/>
+			</Button>
+			<Button ref-style:main="row" id="sheet-fastboot" event:clicked="code-fastboot" attr:width="100%" attr:height="?dp(52)">
+				<Label attr:text="Reboot into Bootloader" attr:align="in-left-mid"/>
+			</Button>
+			<Button ref-style:main="row" id="sheet-poweroff" event:clicked="code-poweroff" attr:width="100%" attr:height="?dp(52)">
+				<Label ref-style:main="danger" attr:text="Power Off" attr:align="in-left-mid"/>
+			</Button>
+		</VerticalBox>
+	</If>
+	<If condition="not ui_sheet()">
+		<!-- other sizes: a small centered card -->
+		<VerticalBox
+			ref-style:main="surface"
+			attr:width="?dp(360)"
+			attr:max-width="90%"
+			attr:height="auto"
+			attr:max-height="90%"
+			attr:center="true"
+			style:radius="?dp(20)"
+			style:pad-top="?dp(8)"
+			style:pad-bottom="?dp(8)">
+			<Label ref-style:main="title" attr:width="100%" attr:text="Select an action you want to do"/>
+			<If condition="feature('uefi')">
+				<Button ref-style:main="row-first" id="card-reboot-cold" event:clicked="code-reboot-cold" attr:width="100%" attr:height="?dp(ui_short() and 48 or 52)">
+					<Label attr:text="Cold Reboot" attr:align="in-left-mid"/>
+				</Button>
+				<Button ref-style:main="row" id="card-reboot-warm" event:clicked="code-reboot-warm" attr:width="100%" attr:height="?dp(ui_short() and 48 or 52)">
+					<Label attr:text="Warm Reboot" attr:align="in-left-mid"/>
+				</Button>
+			</If><Else>
+				<Button ref-style:main="row-first" id="card-reboot" event:clicked="code-reboot" attr:width="100%" attr:height="?dp(ui_short() and 48 or 52)">
+					<Label attr:text="Reboot" attr:align="in-left-mid"/>
+				</Button>
+			</Else>
+			<Button ref-style:main="row" id="card-edl" event:clicked="code-edl" attr:width="100%" attr:height="?dp(ui_short() and 48 or 52)">
+				<Label attr:text="Reboot into EDL (9008)" attr:align="in-left-mid"/>
+			</Button>
+			<Button ref-style:main="row" id="card-recovery" event:clicked="code-recovery" attr:width="100%" attr:height="?dp(ui_short() and 48 or 52)">
+				<Label attr:text="Reboot into Recovery" attr:align="in-left-mid"/>
+			</Button>
+			<Button ref-style:main="row" id="card-fastboot" event:clicked="code-fastboot" attr:width="100%" attr:height="?dp(ui_short() and 48 or 52)">
+				<Label attr:text="Reboot into Bootloader" attr:align="in-left-mid"/>
+			</Button>
+			<Button ref-style:main="row" id="card-poweroff" event:clicked="code-poweroff" attr:width="100%" attr:height="?dp(ui_short() and 48 or 52)">
+				<Label ref-style:main="danger" attr:text="Power Off" attr:align="in-left-mid"/>
+			</Button>
+		</VerticalBox>
+	</If>
 </SimpleInitGUI>

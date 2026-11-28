@@ -10,7 +10,9 @@
 #define _SYSBAR_H
 #include"gui.h"
 struct sysbar{
-	int size;
+	int size;     // status bar height
+	int nav_size; // navigation bar height, or rail width
+	bool rail;    // navigation keys on the right side
 	lv_obj_t*screen;
 	lv_obj_t*content;
 	struct{

@@ -1,5 +1,6 @@
 #ifdef ENABLE_GUI
 #ifdef ENABLE_SDL2
+#include<stdio.h>
 #include<string.h>
 #include<stdlib.h>
 #include<stdbool.h>
@@ -172,7 +173,13 @@ static void sdl_apply_mode(){
 		char*n=getenv("GUIMODE");
 		if(n)name=strdup(n);
 	}
-	if(!name)goto done;
+	if(!name){
+		// debug: GUISIZE=WxH picks any size
+		char*sz=getenv("GUISIZE");
+		unsigned int sw=0,sh=0;
+		if(sz&&sscanf(sz,"%ux%u",&sw,&sh)==2&&sw>0&&sh>0)ww=sw,hh=sh;
+		goto done;
+	}
 	if(cnt<=0)EDONE(tlog_warn("no any modes found"));
 	for(int i=0;i<cnt;i++)
 		if(strcasecmp(name,builtin_modes[i].name)==0)
@@ -311,7 +318,9 @@ static void sdl2_get_sizes(lv_coord_t*width,lv_coord_t*height){
 	if(height)*height=h;
 }
 static void sdl2_get_dpi(int*dpi){
-	if(dpi)*dpi=200;
+	// debug: GUIDPI=N sets the reported dpi
+	char*d=getenv("GUIDPI");
+	if(dpi)*dpi=(d&&atoi(d)>0)?atoi(d):200;
 }
 static bool sdl2_can_sleep(){
 	return false;

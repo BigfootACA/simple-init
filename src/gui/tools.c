@@ -10,6 +10,7 @@
 #include"gui.h"
 #include"logger.h"
 #include"gui/tools.h"
+#include"gui/metrics.h"
 #include"gui/sysbar.h"
 #include"gui/activity.h"
 #include"gui/filepicker.h"
@@ -27,20 +28,19 @@ lv_style_t*lv_style_opa_mask(){
 }
 
 void lv_style_set_btn_item(lv_obj_t*btn){
-	lv_color_t dg=lv_color_make(192,192,192);
-	lv_color_t lg=lv_color_make(64,64,64);
-	lv_color_t bg=lv_obj_get_style_bg_color(lv_scr_act(),0);
-	lv_color_t tc=lv_obj_get_style_text_color(lv_scr_act(),0);
-	lv_color_t lb=gui_dark?lv_color_lighten(bg,LV_OPA_20):lv_color_darken(bg,LV_OPA_60);
-	lv_obj_set_style_radius(btn,5,0);
-	lv_obj_set_style_border_width(btn,1,0);
-	lv_obj_set_style_border_color(btn,dg,0);
-	lv_obj_set_style_border_color(btn,lg,LV_STATE_CHECKED);
-	lv_obj_set_style_bg_color(btn,bg,0);
-	lv_obj_set_style_bg_color(btn,lb,LV_STATE_CHECKED);
-	lv_obj_set_style_text_color(btn,tc,0);
-	lv_obj_set_style_outline_width(btn,1,0);
-	lv_obj_set_style_outline_color(btn,lg,0);
+	// minimal list item: no frame, a soft fill when pressed or checked
+	lv_color_t fill=gui_ui_color(GUI_COLOR_FILL);
+	lv_obj_set_style_radius(btn,gui_dp(12),0);
+	lv_obj_set_style_border_width(btn,0,0);
+	lv_obj_set_style_shadow_width(btn,0,0);
+	lv_obj_set_style_bg_opa(btn,LV_OPA_TRANSP,0);
+	lv_obj_set_style_bg_color(btn,fill,0);
+	lv_obj_set_style_bg_opa(btn,LV_OPA_COVER,LV_STATE_PRESSED);
+	lv_obj_set_style_bg_opa(btn,LV_OPA_COVER,LV_STATE_CHECKED);
+	lv_obj_set_style_text_color(btn,gui_ui_color(GUI_COLOR_TEXT),0);
+	lv_obj_set_style_outline_width(btn,0,0);
+	lv_obj_set_style_outline_width(btn,gui_dp(2),LV_STATE_FOCUS_KEY);
+	lv_obj_set_style_outline_color(btn,gui_ui_color(GUI_COLOR_TEXT2),LV_STATE_FOCUS_KEY);
 }
 
 void lv_obj_set_small_text_font(lv_obj_t*obj,uint8_t part){
@@ -143,6 +143,17 @@ lv_obj_t*lv_draw_button(
 	lv_obj_t*btn=lv_btn_create(parent);
 	if(cb)lv_obj_add_event_cb(btn,cb,LV_EVENT_CLICKED,user_data);
 	lv_obj_set_enabled(btn,enabled);
+
+	// minimal tonal button: soft fill, primary text, no shadow
+	lv_obj_set_style_radius(btn,gui_dp(12),0);
+	lv_obj_set_style_shadow_width(btn,0,0);
+	lv_obj_set_style_bg_color(btn,gui_ui_color(GUI_COLOR_FILL),0);
+	lv_obj_set_style_bg_color(btn,lv_color_hex(gui_dark?0x2C2C2E:0xE5E5EA),LV_STATE_PRESSED);
+	lv_obj_set_style_bg_color(btn,lv_color_hex(gui_dark?0x2C2C2E:0xE5E5EA),LV_STATE_FOCUS_KEY);
+	lv_obj_set_style_bg_color(btn,gui_ui_color(GUI_COLOR_FILL),LV_STATE_DISABLED);
+	lv_obj_set_style_text_color(btn,gui_ui_color(GUI_COLOR_TEXT),0);
+	lv_obj_set_style_text_opa(btn,LV_OPA_30,LV_STATE_DISABLED);
+	lv_obj_set_style_outline_width(btn,0,LV_STATE_FOCUS_KEY);
 	lv_obj_t*lbl=lv_label_create(btn);
 	lv_label_set_text(lbl,title);
 	lv_obj_center(lbl);
@@ -478,11 +489,20 @@ lv_obj_t*lv_draw_input(
 
 lv_obj_t*lv_draw_dialog_box(lv_obj_t*parent,lv_obj_t**lbl,const char*title){
 	lv_obj_t*box=lv_obj_create(parent);
+	lv_coord_t pw=parent?lv_obj_get_content_width(parent):gui_sw;
+	if(pw<=0)pw=gui_sw;
+	lv_coord_t max_w=MIN(gui_dp(440),pw*9/10);
 	lv_obj_set_flex_flow(box,LV_FLEX_FLOW_COLUMN);
-	lv_obj_set_style_pad_all(box,gui_font_size/2,0);
-	lv_obj_set_style_max_width(box,lv_pct(80),0);
-	lv_obj_set_style_max_height(box,lv_pct(80),0);
-	lv_obj_set_style_min_width(box,gui_dpi*2,0);
+	lv_obj_set_style_pad_all(box,gui_dp(16),0);
+	lv_obj_set_style_pad_row(box,gui_dp(8),0);
+	lv_obj_set_style_radius(box,gui_dp(20),0);
+	lv_obj_set_style_border_width(box,0,0);
+	lv_obj_set_style_shadow_width(box,0,0);
+	lv_obj_set_style_bg_color(box,gui_ui_color(GUI_COLOR_SURFACE),0);
+	lv_obj_set_style_text_color(box,gui_ui_color(GUI_COLOR_TEXT),0);
+	lv_obj_set_style_max_width(box,max_w,0);
+	lv_obj_set_style_max_height(box,lv_pct(90),0);
+	lv_obj_set_style_min_width(box,MIN(gui_dp(280),max_w),0);
 	lv_obj_set_style_min_height(box,gui_font_size*2,0);
 	lv_obj_set_height(box,LV_SIZE_CONTENT);
 	lv_obj_center(box);

@@ -16,7 +16,7 @@ export MODS_ARCHIVE="prebuilts/kernel.txz"
 export ARCH="x86_64"
 export QEMU_BIN="qemu-system-${ARCH}"
 export FONTSIZE=(24 48)
-export FONTPATH=fonts/wqy-mono-microhei.ttf
+export FONTPATH=fonts/wqy-microhei.ttc
 export LIBRARIES=(
 	libnss_files.so.2
 	libnss_dns.so.2

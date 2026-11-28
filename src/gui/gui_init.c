@@ -38,6 +38,7 @@
 #include"gui/font.h"
 #include"gui/image.h"
 #include"gui/sysbar.h"
+#include"gui/metrics.h"
 #include"gui/guidrv.h"
 #include"gui/activity.h"
 #include"gui/clipboard.h"
@@ -60,6 +61,7 @@ uint16_t gui_rotate;
 
 // gui fonts
 const lv_font_t*gui_font=NULL,*gui_font_small=NULL,*symbol_font=NULL;
+const lv_font_t*gui_font_large=NULL,*gui_font_mono=NULL;
 
 // gui group (for buttons)
 lv_group_t*gui_grp=NULL;
@@ -101,9 +103,6 @@ lua_State*gui_global_lua;
 
 // gui process lock
 mutex_t gui_lock;
-
-// usable gui fontsize
-static int font_sizes[]={10,16,24,32,48,64,72,96};
 
 // run on exit
 static runnable_t*run_exit=NULL;
@@ -149,17 +148,11 @@ void gui_quit_sleep(){
 }
 
 void guess_font_size(){
-	//                        DPI     Font Size
-	int i=0;            //   0 -  50 : 10
-	if(gui_dpi>50)i++;  //  51 - 150 : 16
-	if(gui_dpi>150)i++; // 151 - 250 : 24
-	if(gui_dpi>250)i++; // 251 - 350 : 32
-	if(gui_dpi>350)i++; // 351 - 450 : 48
-	if(gui_dpi>450)i++; // 451 - 550 : 64
-	if(gui_dpi>550)i++; // >= 551    : 72
-
-	gui_font_size=font_sizes[i];
-	gui_font_size_small=font_sizes[i-1];
+	// sizes follow the screen density in dp: body 16dp, small 12dp
+	int s=confd_get_integer("gui.font_size",0);
+	gui_font_size=s>0?s:MAX(gui_dp(16),14);
+	gui_font_size_small=MAX(gui_dp(12),12);
+	if(gui_font_size_small>gui_font_size)gui_font_size_small=gui_font_size;
 	tlog_debug("select font size %d/%d based on dpi",gui_font_size,gui_font_size_small);
 }
 
@@ -242,13 +235,20 @@ int gui_pre_init(){
 		free(modes);
 	}
 	tlog_debug("driver init done");
+
+	// dpi: forced > configured > reported by the driver > guessed > default
+	int cfg_dpi=confd_get_integer("runtime.cmdline.dpi",confd_get_integer("gui.dpi",0));
+	if(gui_dpi_force>0)gui_dpi=gui_dpi_force;
+	else if(cfg_dpi>0)gui_dpi=cfg_dpi;
+	else if(gui_dpi==gui_dpi_def&&gui_dpi_def==200)gui_dpi=gui_metrics_guess_dpi(gui_dpi);
+	gui_metrics_init();
 	guess_font_size();
 	image_decoder_init();
 	#ifdef ENABLE_FREETYPE2
 	lv_freetype_init(64,1,0);
 
 	#ifdef ENABLE_UEFI
-	gui_font=NULL,gui_font_small=NULL,symbol_font=NULL;
+	gui_font=NULL,gui_font_small=NULL,symbol_font=NULL,gui_font_large=NULL,gui_font_mono=NULL;
 	#else
 	// load default font with normal size from environment variable
 	gui_font=lv_ft_init(getenv("FONT"),gui_font_size,0);
@@ -258,6 +258,9 @@ int gui_pre_init(){
 
 	// load symbols fonts from environment variable
 	symbol_font=lv_ft_init(getenv("FONT_SYMBOL"),gui_font_size,0);
+
+	// load default font with title size from environment variable
+	gui_font_large=lv_ft_init(getenv("FONT"),MAX(gui_dp(24),gui_font_size),0);
 	#endif
 
 	// load default font with normal size from builtin rootfs
@@ -269,12 +272,22 @@ int gui_pre_init(){
 	// load symbols fonts from builtin rootfs
 	if(!symbol_font)symbol_font=lv_ft_init_rootfs(_PATH_ETC"/symbols.ttf",gui_font_size,0);
 
+	// monospace face of the default collection, for terminals
+	if(!gui_font_mono)gui_font_mono=lv_ft_init_rootfs(_PATH_ETC"/default.ttf",gui_font_size,FT_FONT_FACE(1));
+
+	// load default font with title size from builtin rootfs
+	if(!gui_font_large)gui_font_large=lv_ft_init_rootfs(_PATH_ETC"/default.ttf",MAX(gui_dp(24),gui_font_size),0);
+
 	if(!symbol_font)telog_error("failed to load symbol font");
 	#endif
 	if(!gui_font||!gui_font_small)return terlog_error(-1,"failed to load font");
 
 	((lv_font_t*)gui_font)->fallback=symbol_font;
 	((lv_font_t*)gui_font_small)->fallback=symbol_font;
+	if(gui_font_large)((lv_font_t*)gui_font_large)->fallback=symbol_font;
+	else gui_font_large=gui_font;
+	if(gui_font_mono)((lv_font_t*)gui_font_mono)->fallback=symbol_font;
+	else gui_font_mono=gui_font;
 
 	#ifdef ENABLE_LUA
 	if(gui_global_lua)
@@ -385,6 +398,22 @@ uint32_t custom_tick_get(void){
 	return cur_ms-start_ms;
 }
 
+// set current fonts and themes (minimal: monochrome primary and secondary,
+// red is only used where a screen asks for GUI_COLOR_DANGER)
+void gui_theme_apply(void){
+	lv_obj_t*screen=lv_scr_act();
+	lv_theme_t*th=lv_theme_default_init(
+		lv_disp_get_default(),
+		lv_color_hex(gui_dark?0x3A3A3C:0x111111),
+		lv_color_hex(gui_dark?0x48484A:0x3A3A3C),
+		gui_dark,gui_font
+	);
+	lv_disp_set_theme(lv_disp_get_default(),th);
+	if(!screen)return;
+	lv_obj_set_style_bg_color(screen,gui_ui_color(GUI_COLOR_BG),0);
+	lv_obj_set_style_text_color(screen,gui_ui_color(GUI_COLOR_TEXT),0);
+}
+
 int gui_screen_init(){
 	lv_obj_t*screen;
 	if(!(screen=lv_scr_act()))
@@ -396,14 +425,7 @@ int gui_screen_init(){
 		xlua_run_confd(gui_global_lua,TAG,"lua.on_gui_screen_init_pre");
 	#endif
 
-	// set current fonts and themes
-	lv_theme_t*th=lv_theme_default_init(
-		lv_disp_get_default(),
-		lv_palette_main(LV_PALETTE_BLUE),
-		lv_palette_main(LV_PALETTE_RED),
-		gui_dark,gui_font
-	);
-	lv_disp_set_theme(lv_disp_get_default(),th);
+	gui_theme_apply();
 
 	// init gui activity
 	guiact_init();

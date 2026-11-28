@@ -204,6 +204,9 @@ static bool parse_color_int(const char*val,lv_color_t*color){
 		color->ch.red=r;
 		color->ch.green=g;
 		color->ch.blue=b;
+		#if LV_COLOR_DEPTH == 32
+		color->ch.alpha=0xFF;
+		#endif
 	}
 	return res;
 }

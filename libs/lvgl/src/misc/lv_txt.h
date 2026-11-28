@@ -164,7 +164,15 @@ void _lv_txt_encoded_letter_next_2(const char * txt, uint32_t * letter, uint32_t
  */
 static inline bool _lv_txt_is_break_char(uint32_t letter)
 {
-    return true;
+    /*CJK text has no spaces: allow a break after any wide character*/
+    if(letter >= 0x2E80) return true;
+
+    /*Latin text: break only at the configured break characters*/
+    uint8_t i;
+    for(i = 0; LV_TXT_BREAK_CHARS[i] != '\0'; i++) {
+        if(letter == (uint32_t)LV_TXT_BREAK_CHARS[i]) return true;
+    }
+    return false;
 }
 
 /***************************************************************

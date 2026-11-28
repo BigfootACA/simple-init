@@ -61,11 +61,19 @@ static void on_item_select(struct fileview*fv,char*item,fs_type type,bool checke
 }
 
 struct filetab*filetab_create(lv_obj_t*view,char*path){
+	return filetab_create_titled(view,path,_("File Manager"));
+}
+
+lv_obj_t*filetab_get_view(struct filetab*tab){
+	return tab?tab->view:NULL;
+}
+
+struct filetab*filetab_create_titled(lv_obj_t*view,char*path,const char*title){
 	struct filetab*tb=malloc(sizeof(struct filetab));
 	if(!tb)return NULL;
 	memset(tb,0,sizeof(struct filetab));
 	tb->view=view;
-	if(!(tb->tab=lv_tabview_add_tab(view,_("File Manager")))){
+	if(!(tb->tab=lv_tabview_add_tab(view,title))){
 		free(tb);
 		return NULL;
 	}

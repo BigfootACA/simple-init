@@ -13,6 +13,7 @@
 #include"logger.h"
 #include"gui/sysbar.h"
 #include"gui/activity.h"
+#include"gui/metrics.h"
 #include"gui/xmlrender.h"
 #define TAG "activity"
 
@@ -358,8 +359,10 @@ static void guiact_start_task(void*data){
 	lv_obj_set_style_border_width(act->page,0,0);
 	if(act->mask){
 		lv_obj_set_style_bg_color(act->page,lv_color_black(),0);
-		lv_obj_set_style_bg_opa(act->page,LV_OPA_50,0);
-	}
+		lv_obj_set_style_bg_opa(act->page,gui_dark?LV_OPA_60:LV_OPA_30,0);
+		lv_obj_set_style_pad_all(act->page,0,0);
+		lv_obj_clear_flag(act->page,LV_OBJ_FLAG_SCROLLABLE);
+	}else lv_obj_set_style_bg_color(act->page,gui_ui_color(GUI_COLOR_BG),0);
 	lv_obj_set_size(act->page,act->w,act->h);
 	lv_obj_set_pos(act->page,gui_sx,gui_sy);
 	if((r=reg->draw(act))<0){

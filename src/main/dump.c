@@ -232,7 +232,7 @@ static void dump_loaded_image(EFI_LOADED_IMAGE_PROTOCOL*li,const char*fmt,...){
 		tlog_debug("%s  load options UTF-16: %s",prefix,buff);
 	}
 	tlog_debug("%s  image base: %p",prefix,li->ImageBase);
-	dump_size(li->ImageSize,"%s  image size");
+	dump_size(li->ImageSize,"%s  image size",prefix);
 	tlog_debug(
 		"%s  image code memory type: %s",prefix,
 		uefi_memory_type_to_str(li->ImageCodeType)

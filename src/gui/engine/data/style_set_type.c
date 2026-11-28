@@ -27,13 +27,27 @@ static int style_set_type_int(
 }
 
 static int style_set_type_color(
-	xml_render_obj*obj __attribute__((unused)),
+	xml_render_obj*obj,
 	lv_style_t*style,
 	lv_style_prop_t p,
 	lv_coord_t max __attribute__((unused)),
 	char*val
 ){
 	lv_style_value_t v;
+	#ifdef ENABLE_LUA
+	// "?expression": a lua expression that returns a color string
+	if(val&&val[0]=='?'&&obj&&obj->render){
+		bool ok=false;
+		if(xlua_eval_string(obj->render->lua,val+1)==LUA_OK){
+			const char*r=lua_tostring(obj->render->lua,-1);
+			ok=r&&lv_parse_color_string(r,&v.color);
+			lua_pop(obj->render->lua,1);
+		}else xlua_show_error(obj->render->lua,"render");
+		if(!ok)return trlog_warn(-1,"invalid color expression: %s",val);
+		lv_style_set_prop(style,p,v);
+		return 0;
+	}
+	#endif
 	if(!lv_parse_color_string(val,&v.color))return trlog_warn(
 		-1,"invalid color value: %s",val
 	);

@@ -47,9 +47,10 @@ static FT_Error font_face_requester(
 	FT_Face*aface
 ){
 	lv_font_fmt_ft_dsc_t*dsc=(lv_font_fmt_ft_dsc_t*)face_id;
+	FT_Long index=(dsc->style>>8)&0xFF;
 	FT_Error e=dsc->mem?
-		   FT_New_Memory_Face(library,dsc->mem,dsc->mem_size,0,aface):
-		   FT_New_Face(library,dsc->name,0,aface);
+		   FT_New_Memory_Face(library,dsc->mem,dsc->mem_size,index,aface):
+		   FT_New_Face(library,dsc->name,index,aface);
 	if(e)tlog_error("new face error: %s",FT_Error_String(e));
 	return e;
 }

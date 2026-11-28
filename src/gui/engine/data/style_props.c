@@ -118,7 +118,7 @@ xml_style_prop xml_style_props[]={
 	DECL_STYLE(LV_STYLE_BORDER_COLOR,            border-color,            STYLE_COLOR,        0)
 	DECL_STYLE(LV_STYLE_BORDER_OPA,              border-opa,              STYLE_OPA,          LV_OPA_COVER)
 	DECL_STYLE(LV_STYLE_BORDER_WIDTH,            border-width,            STYLE_INT,          0)
-	DECL_STYLE(LV_STYLE_BORDER_SIDE,             border-side,             STYLE_GRAD_DIR,     0)
+	DECL_STYLE(LV_STYLE_BORDER_SIDE,             border-side,             STYLE_BORDER_SIDE,  0)
 	DECL_STYLE(LV_STYLE_BORDER_POST,             border-post,             STYLE_BOOL,         0)
 	DECL_STYLE(LV_STYLE_OUTLINE_WIDTH,           outline-width,           STYLE_INT,          0)
 	DECL_STYLE(LV_STYLE_OUTLINE_COLOR,           outline-color,           STYLE_COLOR,        0)
